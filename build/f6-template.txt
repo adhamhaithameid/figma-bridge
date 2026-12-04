@@ -1,0 +1,255 @@
+await loadFonts();
+await figma.setCurrentPageAsync(figma.root.children.find((p) => p.name === "Core Components"));
+const page = figma.root.children.find((p) => p.name === "Core Components");
+const root = page.findOne((n) => n.name === "Core Components / Root");
+const L = "sys.color.light.";
+// idempotent: drop only this script's family cards
+for (const child of [...root.children]) {
+  if (/^family\/(Switch|Radio|Avatar|Card|Progress|Toast)/.test(child.name)) child.remove();
+}
+
+function card(name, titleText) {
+  const c = aframe(name, "VERTICAL", 16, 24, bound(L + "bg-surface"));
+  c.cornerRadius = 16;
+  c.strokes = [bound(L + "border-subtle") || paint("#E4E4E7")];
+  c.strokeWeight = 1;
+  c.appendChild(txt(titleText, 14, 600, L + "text-primary"));
+  root.appendChild(c);
+  return c;
+}
+function radiusBind(node, varName, fallback) {
+  const rv = V(varName);
+  if (rv) {
+    try {
+      node.setBoundVariable("topLeftRadius", rv);
+      node.setBoundVariable("topRightRadius", rv);
+      node.setBoundVariable("bottomLeftRadius", rv);
+      node.setBoundVariable("bottomRightRadius", rv);
+      return;
+    } catch (e) {}
+  }
+  if (fallback !== undefined) node.cornerRadius = fallback;
+}
+function makeSet(name, comps, dir, spacing) {
+  const set = figma.combineAsVariants(comps, root);
+  set.name = name;
+  set.layoutMode = dir;
+  set.itemSpacing = spacing;
+  set.paddingLeft = set.paddingRight = set.paddingTop = set.paddingBottom = 24;
+  set.primaryAxisSizingMode = "AUTO";
+  set.counterAxisSizingMode = "AUTO";
+  set.fills = [];
+  return set;
+}
+function examplesCard(key, title) {
+  const exCard = card("family/" + key + " examples", title + " — INSTANCES");
+  const row = aframe("instances", "HORIZONTAL", 16, 0, null);
+  const set = page.findOne((n) => n.name === key && n.type === "COMPONENT_SET");
+  for (const v of set.children) row.appendChild(v.createInstance());
+  exCard.appendChild(row);
+  return exCard;
+}
+
+// ---------- SWITCH ----------
+function switchComponent(state) {
+  const c = figma.createComponent();
+  c.name = "State=" + state;
+  c.layoutMode = "HORIZONTAL";
+  c.primaryAxisSizingMode = "AUTO";
+  c.counterAxisSizingMode = "AUTO";
+  c.counterAxisAlignItems = "CENTER";
+  c.itemSpacing = 8;
+  c.fills = [];
+  const track = figma.createFrame();
+  track.name = "track";
+  track.resize(40, 24);
+  radiusBind(track, "sys.radius.pill", 12);
+  track.layoutMode = "HORIZONTAL";
+  track.primaryAxisAlignItems = state === "On" ? "MAX" : "MIN";
+  track.counterAxisAlignItems = "CENTER";
+  track.paddingLeft = track.paddingRight = 2;
+  if (state === "On") {
+    fillBound(track, L + "control-checked-bg");
+    track.strokes = [bound(L + "control-checked-border")].filter(Boolean);
+  } else {
+    fillBound(track, L + "control-unchecked-bg");
+    track.strokes = [bound(L + "control-unchecked-border")].filter(Boolean);
+  }
+  track.strokeWeight = 1.5;
+  const thumb = figma.createEllipse();
+  thumb.name = "thumb";
+  thumb.resize(18, 18);
+  fillBound(thumb, L + (state === "On" ? "control-checked-mark" : "text-primary"));
+  track.appendChild(thumb);
+  c.appendChild(track);
+  const label = txt(state === "On" ? "Enabled" : "Disabled", 14, 400, L + "text-secondary");
+  label.name = "label";
+  c.appendChild(label);
+  c.description = "SIS Switch (" + state + "). Binds sys.color.light.control-* variables. Code: packages/react/src/Switch.tsx";
+  return c;
+}
+const switchSet = makeSet("Switch", ["Off", "On"].map(switchComponent), "HORIZONTAL", 24);
+const swCard = card("family/Switch", "SWITCH");
+swCard.appendChild(switchSet);
+examplesCard("Switch", "SWITCH");
+
+// ---------- RADIO ----------
+function radioComponent(state) {
+  const c = figma.createComponent();
+  c.name = "State=" + state;
+  c.layoutMode = "HORIZONTAL";
+  c.primaryAxisSizingMode = "AUTO";
+  c.counterAxisSizingMode = "AUTO";
+  c.counterAxisAlignItems = "CENTER";
+  c.itemSpacing = 8;
+  c.fills = [];
+  const box = figma.createFrame();
+  box.name = "control";
+  box.resize(20, 20);
+  box.cornerRadius = 10;
+  if (state === "Selected") {
+    fillBound(box, L + "control-checked-bg");
+    box.strokes = [bound(L + "control-checked-border")].filter(Boolean);
+    box.strokeWeight = 1.5;
+    const dot = figma.createEllipse();
+    dot.name = "dot";
+    dot.resize(8, 8);
+    fillBound(dot, L + "control-checked-mark");
+    box.appendChild(dot);
+    dot.x = 6; dot.y = 6;
+  } else {
+    fillBound(box, L + "control-unchecked-bg");
+    box.strokes = [bound(L + "control-unchecked-border")].filter(Boolean);
+    box.strokeWeight = 1.5;
+  }
+  c.appendChild(box);
+  const label = txt(state === "Selected" ? "Selected option" : "Option", 14, 400, L + "text-primary");
+  label.name = "label";
+  c.appendChild(label);
+  c.description = "SIS Radio (" + state + "). Binds sys.color.light.control-* variables. Code: packages/react/src/Radio.tsx";
+  return c;
+}
+const radioSet = makeSet("Radio", ["Unchecked", "Selected"].map(radioComponent), "HORIZONTAL", 24);
+const radioCard = card("family/Radio", "RADIO");
+radioCard.appendChild(radioSet);
+examplesCard("Radio", "RADIO");
+
+// ---------- AVATAR ----------
+function avatarComponent(size) {
+  const dims = { sm: [32, 13], md: [40, 15], lg: [48, 18] }[size];
+  const c = figma.createComponent();
+  c.name = "Size=" + size;
+  c.layoutMode = "HORIZONTAL";
+  c.primaryAxisSizingMode = "FIXED";
+  c.counterAxisSizingMode = "FIXED";
+  c.resize(dims[0], dims[0]);
+  c.primaryAxisAlignItems = "CENTER";
+  c.counterAxisAlignItems = "CENTER";
+  radiusBind(c, "sys.radius.avatar", 999);
+  fillBound(c, L + "bg-selected");
+  const initials = txt("AH", dims[1], 600, L + "text-brand");
+  initials.name = "initials";
+  c.appendChild(initials);
+  c.description = "SIS Avatar (" + size + "). Binds bg-selected / text-brand. Code: packages/react/src/Avatar.tsx";
+  return c;
+}
+const avatarSet = makeSet("Avatar", ["sm", "md", "lg"].map(avatarComponent), "HORIZONTAL", 24);
+const avatarCard = card("family/Avatar", "AVATAR");
+avatarCard.appendChild(avatarSet);
+examplesCard("Avatar", "AVATAR");
+
+// ---------- CARD ----------
+const cardComp = figma.createComponent();
+cardComp.name = "Card";
+cardComp.layoutMode = "VERTICAL";
+cardComp.primaryAxisSizingMode = "AUTO";
+cardComp.counterAxisSizingMode = "FIXED";
+cardComp.resize(320, cardComp.height);
+cardComp.itemSpacing = 8;
+cardComp.paddingLeft = cardComp.paddingRight = cardComp.paddingTop = cardComp.paddingBottom = 16;
+radiusBind(cardComp, "sys.radius.panel", 12);
+fillBound(cardComp, L + "bg-surface");
+cardComp.effects = [{ type: "DROP_SHADOW", color: { r: 9/255, g: 9/255, b: 11/255, a: 0.08 }, offset: { x: 0, y: 1 }, radius: 3, visible: true, blendMode: "NORMAL" }];
+cardComp.strokes = [bound(L + "border-subtle")].filter(Boolean);
+cardComp.strokeWeight = 1;
+const cardTitle = txt("Card title", 16, 600, L + "text-primary");
+cardTitle.name = "title";
+cardComp.appendChild(cardTitle);
+const cardBody = txt("Supporting content sits under the title with the standard card gap.", 14, 400, L + "text-secondary");
+cardBody.name = "body";
+cardComp.appendChild(cardBody);
+cardComp.description = "SIS Card. Binds bg-surface + radius panel. Code: packages/react/src/Card.tsx";
+const cardWrap = card("family/Card", "CARD");
+cardWrap.appendChild(cardComp);
+const cardEx = card("family/Card examples", "CARD — INSTANCE");
+const cardInst = cardComp.createInstance();
+cardEx.appendChild(cardInst);
+
+// ---------- PROGRESS ----------
+function progressComponent(value) {
+  const c = figma.createComponent();
+  c.name = "Value=" + value;
+  c.layoutMode = "HORIZONTAL";
+  c.primaryAxisSizingMode = "FIXED";
+  c.counterAxisSizingMode = "AUTO";
+  c.resize(240, c.height);
+  c.fills = [];
+  const track = figma.createFrame();
+  track.name = "track";
+  track.layoutMode = "HORIZONTAL";
+  track.primaryAxisSizingMode = "FIXED";
+  track.counterAxisSizingMode = "FIXED";
+  track.resize(240, 8);
+  radiusBind(track, "sys.radius.pill", 4);
+  fillBound(track, L + "bg-subtle");
+  track.clipsContent = true;
+  const fillBar = figma.createRectangle();
+  fillBar.name = "fill";
+  fillBar.resize(Math.round(240 * value / 100), 8);
+  radiusBind(fillBar, "sys.radius.pill", 4);
+  fillBound(fillBar, L + "action-primary-bg");
+  track.appendChild(fillBar);
+  c.appendChild(track);
+  const label = txt(value + "%", 12, 400, L + "text-muted");
+  label.name = "label";
+  c.appendChild(label);
+  c.description = "SIS Progress (" + value + "%). Track bg-subtle, fill action-primary-bg. Code: packages/react/src/Progress.tsx";
+  return c;
+}
+const progressSet = makeSet("Progress", [25, 50, 75, 100].map(progressComponent), "VERTICAL", 16);
+const progressCard = card("family/Progress", "PROGRESS");
+progressCard.appendChild(progressSet);
+examplesCard("Progress", "PROGRESS");
+
+// ---------- TOAST ----------
+function toastComponent(tone) {
+  const c = figma.createComponent();
+  c.name = "Tone=" + tone;
+  c.layoutMode = "HORIZONTAL";
+  c.primaryAxisSizingMode = "AUTO";
+  c.counterAxisSizingMode = "AUTO";
+  c.counterAxisAlignItems = "CENTER";
+  c.itemSpacing = 12;
+  c.paddingLeft = c.paddingRight = 16;
+  c.paddingTop = c.paddingBottom = 12;
+  radiusBind(c, "sys.radius.panel", 12);
+  fillBound(c, L + tone + "-bg");
+  c.strokes = [bound(L + tone + "-border")].filter(Boolean);
+  c.strokeWeight = 1;
+  c.effects = [{ type: "DROP_SHADOW", color: { r: 9/255, g: 9/255, b: 11/255, a: 0.14 }, offset: { x: 0, y: 8 }, radius: 24, visible: true, blendMode: "NORMAL" }];
+  const msg = txt("Changes saved " + tone, 14, 400, L + tone + "-text");
+  msg.name = "message";
+  c.appendChild(msg);
+  const dismiss = txt("\u00D7", 18, 400, L + tone + "-text");
+  dismiss.name = "dismiss";
+  c.appendChild(dismiss);
+  c.description = "SIS Toast (" + tone + "). Binds {tone}-* role variables. Code: packages/react/src/Toast.tsx";
+  return c;
+}
+const toastSet = makeSet("Toast", ["success", "warning", "danger", "info"].map(toastComponent), "VERTICAL", 16);
+const toastCard = card("family/Toast", "TOAST");
+toastCard.appendChild(toastSet);
+examplesCard("Toast", "TOAST");
+
+figma.viewport.scrollAndZoomIntoView([root]);
+return { ok: true, sets: { switch: switchSet.id, radio: radioSet.id, avatar: avatarSet.id, progress: progressSet.id, toast: toastSet.id, card: cardComp.id } };

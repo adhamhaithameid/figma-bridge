@@ -1,0 +1,175 @@
+await loadFonts();
+await figma.loadAllPagesAsync();
+await figma.setCurrentPageAsync(figma.root.children.find((p) => p.name === "Core Components"));
+const page = figma.root.children.find((p) => p.name === "Core Components");
+const root = page.findOne((n) => n.name === "Core Components / Root");
+const L = "sys.color.light.";
+
+// progress marks
+const dbg = figma.root.children.find((p) => p.name === "f8-debug") || figma.createPage();
+dbg.name = "f8-debug";
+let dbgN = dbg.children.length;
+function mark(s) {
+  const t = figma.createText();
+  t.fontName = { family: "Inter", style: "Regular" };
+  t.characters = s;
+  t.x = 0; t.y = dbgN * 24; dbgN++;
+  dbg.appendChild(t);
+}
+mark("dialog script start");
+// idempotent: drop only this script's family cards and stray sets
+for (const child of [...root.children]) {
+  if (/^family\/(Dialog|Drawer|Tooltip|Menu)/.test(child.name)) child.remove();
+  if (child.type === "COMPONENT_SET" && /^(Dialog|Drawer|Tooltip|Menu)$/.test(child.name)) child.remove();
+}
+
+function card(name, titleText) {
+  const c = aframe(name, "VERTICAL", 16, 24, bound(L + "bg-surface"));
+  c.cornerRadius = 16;
+  c.strokes = [bound(L + "border-subtle") || paint("#E4E4E7")];
+  c.strokeWeight = 1;
+  c.appendChild(txt(titleText, 14, 600, L + "text-primary"));
+  root.appendChild(c);
+  return c;
+}
+function radiusBind(node, varName, fallback) {
+  const rv = V(varName);
+  if (rv) {
+    try {
+      node.setBoundVariable("topLeftRadius", rv);
+      node.setBoundVariable("topRightRadius", rv);
+      node.setBoundVariable("bottomLeftRadius", rv);
+      node.setBoundVariable("bottomRightRadius", rv);
+      return;
+    } catch (e) {}
+  }
+  if (fallback !== undefined) node.cornerRadius = fallback;
+}
+function makeSet(name, comps, dir, spacing) {
+  const set = figma.combineAsVariants(comps, root);
+  set.name = name;
+  set.layoutMode = dir;
+  set.itemSpacing = spacing;
+  set.paddingLeft = set.paddingRight = set.paddingTop = set.paddingBottom = 24;
+  set.primaryAxisSizingMode = "AUTO";
+  set.counterAxisSizingMode = "AUTO";
+  set.fills = [];
+  return set;
+}
+function inlineBtn(label, variant) {
+  const b = aframe("btn/" + label, "HORIZONTAL", 0, 0, null);
+  b.resize(120, 48);
+  b.primaryAxisAlignItems = "CENTER";
+  b.counterAxisAlignItems = "CENTER";
+  radiusBind(b, "sys.radius.control", 8);
+  if (variant === "primary") {
+    fillBound(b, L + "action-primary-bg");
+    b.effects = [{ type: "DROP_SHADOW", color: { r: 9/255, g: 9/255, b: 11/255, a: 0.06 }, offset: { x: 0, y: 1 }, radius: 2, visible: true, blendMode: "NORMAL" }];
+    b.appendChild(txt(label, 14, 500, L + "action-primary-fg"));
+  } else {
+    fillBound(b, L + "action-secondary-bg");
+    b.strokes = [bound(L + "action-secondary-border")].filter(Boolean);
+    b.strokeWeight = 1;
+    b.appendChild(txt(label, 14, 500, L + "action-secondary-fg"));
+  }
+  return b;
+}
+function inst(setName, variantName) {
+  const set = page.findOne((n) => n.name === setName && n.type === "COMPONENT_SET");
+  const kid = set.children.find((c) => c.name === variantName);
+  return kid.createInstance();
+}
+function closeGlyph() {
+  const x = txt("\u00D7", 18, 400, L + "icon-default");
+  x.name = "close";
+  return x;
+}
+function triggerBtn(label) {
+  const t = aframe("trigger", "HORIZONTAL", 0, 0, null);
+  t.resize(120, 36);
+  t.primaryAxisAlignItems = "CENTER";
+  t.counterAxisAlignItems = "CENTER";
+  radiusBind(t, "sys.radius.control", 8);
+  fillBound(t, L + "bg-surface");
+  t.strokes = [bound(L + "border-default")].filter(Boolean);
+  t.strokeWeight = 1;
+  t.appendChild(txt(label, 14, 500, L + "text-primary"));
+  return t;
+}
+
+// ---------- DIALOG ----------
+function dialogComponent(state) {
+  const c = figma.createComponent();
+  c.name = "State=" + state;
+  c.layoutMode = "HORIZONTAL";
+  c.primaryAxisSizingMode = "AUTO";
+  c.counterAxisSizingMode = "AUTO";
+  c.counterAxisAlignItems = "CENTER";
+  c.itemSpacing = 24;
+  c.paddingLeft = c.paddingRight = c.paddingTop = c.paddingBottom = 24;
+  c.fills = [];
+  if (state === "Trigger") {
+    c.appendChild(inlineBtn("Open dialog", "primary"));
+  } else {
+    // absolute composition: scrim under, card centered over it
+    c.layoutMode = "NONE";
+    c.resize(608, 408);
+    const scrim = figma.createRectangle();
+    scrim.name = "scrim";
+    scrim.resize(560, 360);
+    scrim.fills = [bound("ref.color.neutral.950")].filter(Boolean);
+    const scrimOp = V("sys.opacity.scrim");
+    if (scrimOp) { try { scrim.setBoundVariable("opacity", scrimOp); } catch (e) { scrim.opacity = 0.5; } }
+    else scrim.opacity = 0.5;
+    c.appendChild(scrim);
+    scrim.x = 24; scrim.y = 24;
+    const dlg = aframe("dialog", "VERTICAL", 12, 0, null);
+    dlg.resize(440, dlg.height);
+    dlg.counterAxisSizingMode = "FIXED";
+    dlg.clipsContent = false;
+    dlg.paddingLeft = dlg.paddingRight = dlg.paddingTop = dlg.paddingBottom = 24;
+    radiusBind(dlg, "sys.radius.large-container", 24);
+    fillBound(dlg, L + "bg-raised");
+    dlg.effects = [{ type: "DROP_SHADOW", color: { r: 9/255, g: 9/255, b: 11/255, a: 0.16 }, offset: { x: 0, y: 8 }, radius: 24, visible: true, blendMode: "NORMAL" }];
+    const head = aframe("header", "HORIZONTAL", 16, 0, null);
+    head.primaryAxisAlignItems = "SPACE_BETWEEN";
+    head.counterAxisAlignItems = "CENTER";
+    head.appendChild(txt("Course details", 20, 700, L + "text-primary"));
+    head.appendChild(closeGlyph());
+    dlg.appendChild(head);
+    head.layoutSizingHorizontal = "FILL";
+    const body = txt("Applied Mathematics — MATH 201. Dr. Sahar Hassan. Sunday and Tuesday, 10:00 to 11:30.", 14, 400, L + "text-secondary");
+    body.name = "body";
+    dlg.appendChild(body);
+    body.layoutSizingHorizontal = "FILL";
+    body.textAutoResize = "HEIGHT";
+    const foot = aframe("footer", "HORIZONTAL", 8, 0, null);
+    foot.paddingTop = 16;
+    foot.primaryAxisAlignItems = "MAX";
+    foot.strokes = [bound(L + "border-subtle")].filter(Boolean);
+    foot.strokeWeight = 1;
+    foot.strokeAlign = "INSIDE";
+    foot.appendChild(inlineBtn("Cancel", "secondary"));
+    foot.appendChild(inlineBtn("Save changes", "primary"));
+    dlg.appendChild(foot);
+    foot.layoutSizingHorizontal = "FILL";
+    c.appendChild(dlg);
+    dlg.x = 84; dlg.y = 104;
+  }
+  c.description = "SIS Dialog. Overlay scrim neutral/950 at 50%, card bg-raised radius large-container shadow-high. Code: packages/react/src/Dialog.tsx";
+  return c;
+}
+mark("dialog components built");
+const dlgSet = makeSet("Dialog", ["Trigger", "Open"].map(dialogComponent), "HORIZONTAL", 24);
+mark("dialog set done");
+const dlgCard = card("family/Dialog", "DIALOG");
+dlgCard.appendChild(dlgSet);
+const dlgEx = card("family/Dialog examples", "DIALOG — INSTANCES");
+const dlgRow = aframe("instances", "VERTICAL", 24, 0, null);
+dlgRow.appendChild(inst("Dialog", "State=Trigger"));
+dlgRow.appendChild(inst("Dialog", "State=Open"));
+dlgEx.appendChild(dlgRow);
+
+figma.viewport.scrollAndZoomIntoView([root]);
+mark("dialog done");
+return { ok: true, sets: { dialog: dlgSet.id } };

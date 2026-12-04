@@ -1,0 +1,279 @@
+await loadFonts();
+await figma.loadAllPagesAsync();
+await figma.setCurrentPageAsync(figma.root.children.find((p) => p.name === "Core Components"));
+const page = figma.root.children.find((p) => p.name === "Core Components");
+const root = page.findOne((n) => n.name === "Core Components / Root");
+const L = "sys.color.light.";
+// idempotent: drop only this script's family cards
+for (const child of [...root.children]) {
+  if (/^family\/(Skeleton|FileUpload|DateField|NumberField|DataTable)/.test(child.name)) child.remove();
+}
+
+function card(name, titleText) {
+  const c = aframe(name, "VERTICAL", 16, 24, bound(L + "bg-surface"));
+  c.cornerRadius = 16;
+  c.strokes = [bound(L + "border-subtle") || paint("#E4E4E7")];
+  c.strokeWeight = 1;
+  c.appendChild(txt(titleText, 14, 600, L + "text-primary"));
+  root.appendChild(c);
+  return c;
+}
+function radiusBind(node, varName, fallback) {
+  const rv = V(varName);
+  if (rv) {
+    try {
+      node.setBoundVariable("topLeftRadius", rv);
+      node.setBoundVariable("topRightRadius", rv);
+      node.setBoundVariable("bottomLeftRadius", rv);
+      node.setBoundVariable("bottomRightRadius", rv);
+      return;
+    } catch (e) {}
+  }
+  if (fallback !== undefined) node.cornerRadius = fallback;
+}
+function inst(setName, variantName) {
+  const set = page.findOne((n) => n.name === setName && n.type === "COMPONENT_SET");
+  const kid = set.children.find((c) => c.name === variantName);
+  return kid.createInstance();
+}
+function makeSet(name, comps, dir, spacing) {
+  const set = figma.combineAsVariants(comps, root);
+  set.name = name;
+  set.layoutMode = dir;
+  set.itemSpacing = spacing;
+  set.paddingLeft = set.paddingRight = set.paddingTop = set.paddingBottom = 24;
+  set.primaryAxisSizingMode = "AUTO";
+  set.counterAxisSizingMode = "AUTO";
+  set.fills = [];
+  return set;
+}
+function bareCheckbox() {
+  const box = figma.createFrame();
+  box.name = "control";
+  box.resize(20, 20);
+  box.cornerRadius = 6;
+  fillBound(box, L + "control-unchecked-bg");
+  box.strokes = [bound(L + "control-unchecked-border")].filter(Boolean);
+  box.strokeWeight = 1.5;
+  return box;
+}
+function calendarIcon() {
+  const g = figma.createFrame();
+  g.name = "calendar";
+  g.resize(16, 16);
+  g.fills = [];
+  const body = figma.createRectangle();
+  body.resize(14, 12);
+  body.x = 1; body.y = 3;
+  body.cornerRadius = 2;
+  body.fills = [];
+  body.strokes = [bound(L + "icon-muted")].filter(Boolean);
+  body.strokeWeight = 1.5;
+  g.appendChild(body);
+  const tick1 = figma.createRectangle();
+  tick1.resize(1.5, 4);
+  tick1.x = 4.5; tick1.y = 1;
+  tick1.cornerRadius = 1;
+  fillBound(tick1, L + "icon-muted");
+  g.appendChild(tick1);
+  const tick2 = figma.createRectangle();
+  tick2.resize(1.5, 4);
+  tick2.x = 10; tick2.y = 1;
+  tick2.cornerRadius = 1;
+  fillBound(tick2, L + "icon-muted");
+  g.appendChild(tick2);
+  const bar = figma.createRectangle();
+  bar.resize(14, 1.5);
+  bar.x = 1; bar.y = 7;
+  fillBound(bar, L + "icon-muted");
+  g.appendChild(bar);
+  return g;
+}
+
+// ---------- SKELETON ----------
+function skeletonComponent(type) {
+  const c = figma.createComponent();
+  c.name = "Type=" + type;
+  c.layoutMode = "HORIZONTAL";
+  c.primaryAxisSizingMode = "AUTO";
+  c.counterAxisSizingMode = "AUTO";
+  c.paddingLeft = c.paddingRight = c.paddingTop = c.paddingBottom = 8;
+  c.fills = [];
+  const bar = type === "Avatar" ? figma.createEllipse() : figma.createRectangle();
+  bar.name = "shimmer";
+  if (type === "Text") bar.resize(200, 12);
+  if (type === "Avatar") bar.resize(40, 40);
+  if (type === "Block") bar.resize(320, 120);
+  if (type !== "Avatar") radiusBind(bar, type === "Block" ? "sys.radius.panel" : "sys.radius.small", 4);
+  fillBound(bar, L + "skeleton-base");
+  c.appendChild(bar);
+  c.description = "SIS Skeleton. skeleton-base with shimmer to skeleton-highlight (motion in code). Code: packages/react/src/Skeleton.tsx";
+  return c;
+}
+const skelSet = makeSet("Skeleton", ["Text", "Avatar", "Block"].map(skeletonComponent), "HORIZONTAL", 24);
+const skelCard = card("family/Skeleton", "SKELETON");
+skelCard.appendChild(skelSet);
+const skelEx = card("family/Skeleton examples", "SKELETON — INSTANCES");
+const skelRow = aframe("instances", "VERTICAL", 12, 0, null);
+skelRow.appendChild(inst("Skeleton", "Type=Text"));
+skelRow.appendChild(inst("Skeleton", "Type=Avatar"));
+skelRow.appendChild(inst("Skeleton", "Type=Block"));
+skelEx.appendChild(skelRow);
+
+// ---------- FILE UPLOAD ----------
+const up = figma.createComponent();
+up.name = "FileUpload";
+up.layoutMode = "VERTICAL";
+up.primaryAxisSizingMode = "FIXED";
+up.counterAxisSizingMode = "FIXED";
+up.resize(480, 150);
+up.primaryAxisAlignItems = "CENTER";
+up.counterAxisAlignItems = "CENTER";
+up.itemSpacing = 8;
+radiusBind(up, "sys.radius.panel", 12);
+fillBound(up, L + "bg-canvas");
+up.strokes = [bound(L + "border-default")].filter(Boolean);
+up.strokeWeight = 1.5;
+up.dashPattern = [6, 6];
+const upRow = aframe("cta", "HORIZONTAL", 0, 0, null);
+upRow.counterAxisAlignItems = "CENTER";
+upRow.appendChild(txt("Choose a file or drop it ", 14, 400, L + "text-secondary"));
+upRow.appendChild(txt("here", 14, 500, L + "link-default"));
+up.appendChild(upRow);
+up.appendChild(txt("PDF or image, up to 10 MB", 12, 400, L + "text-muted"));
+up.description = "SIS FileUpload zone. 1.5px dashed border-default on bg-canvas; trigger link-default. Code: packages/react/src/FileUpload.tsx";
+const upCard = card("family/FileUpload", "FILE UPLOAD");
+upCard.appendChild(up);
+const upEx = card("family/FileUpload examples", "FILE UPLOAD — INSTANCE");
+upEx.appendChild(up.createInstance());
+
+// ---------- DATE FIELD ----------
+function dateComponent(state) {
+  const c = figma.createComponent();
+  c.name = "State=" + state;
+  c.layoutMode = "VERTICAL";
+  c.primaryAxisSizingMode = "AUTO";
+  c.counterAxisSizingMode = "FIXED";
+  c.resize(280, c.height);
+  c.itemSpacing = 6;
+  c.fills = [];
+  c.appendChild(txt("Start date", 14, 500, L + "text-primary"));
+  const input = aframe("input", "HORIZONTAL", 8, 0, null);
+  input.resize(280, 48);
+  input.counterAxisAlignItems = "CENTER";
+  input.primaryAxisAlignItems = "SPACE_BETWEEN";
+  input.paddingLeft = input.paddingRight = 12;
+  radiusBind(input, "sys.radius.control", 8);
+  if (state === "Invalid") {
+    fillBound(input, L + "input-invalid-bg");
+    input.strokes = [bound(L + "input-invalid-border")].filter(Boolean);
+  } else {
+    fillBound(input, L + "input-bg");
+    input.strokes = [bound(L + "input-border")].filter(Boolean);
+  }
+  input.strokeWeight = 1;
+  input.appendChild(txt("yyyy/mm/dd", 14, 400, L + "input-placeholder"));
+  input.appendChild(calendarIcon());
+  c.appendChild(input);
+  input.layoutSizingHorizontal = "FILL";
+  c.appendChild(state === "Invalid"
+    ? txt("Enter a valid date.", 14, 400, L + "danger-text")
+    : txt("Used for the term start.", 14, 400, L + "text-muted"));
+  c.description = "SIS DateField. TextField anatomy with a calendar affordance in icon-muted. Code: packages/react/src/DateField.tsx";
+  return c;
+}
+const dateSet = makeSet("DateField", ["Default", "Invalid"].map(dateComponent), "HORIZONTAL", 24);
+const dateCard = card("family/DateField", "DATE FIELD");
+dateCard.appendChild(dateSet);
+const dateEx = card("family/DateField examples", "DATE FIELD — INSTANCES");
+const dateRow = aframe("instances", "VERTICAL", 16, 0, null);
+dateRow.appendChild(inst("DateField", "State=Default"));
+dateRow.appendChild(inst("DateField", "State=Invalid"));
+dateEx.appendChild(dateRow);
+
+// ---------- NUMBER FIELD ----------
+function numberComponent(state) {
+  const c = figma.createComponent();
+  c.name = "State=" + state;
+  c.layoutMode = "VERTICAL";
+  c.primaryAxisSizingMode = "AUTO";
+  c.counterAxisSizingMode = "FIXED";
+  c.resize(200, c.height);
+  c.itemSpacing = 6;
+  c.fills = [];
+  c.appendChild(txt("Credit hours", 14, 500, L + (state === "Disabled" ? "text-disabled" : "text-primary")));
+  const input = aframe("input", "HORIZONTAL", 0, 0, null);
+  input.resize(200, 48);
+  input.counterAxisAlignItems = "CENTER";
+  input.paddingLeft = input.paddingRight = 12;
+  radiusBind(input, "sys.radius.control", 8);
+  if (state === "Disabled") {
+    fillBound(input, L + "input-disabled-bg");
+    input.strokes = [bound(L + "border-subtle")].filter(Boolean);
+    input.appendChild(txt("3", 14, 400, L + "input-disabled-fg"));
+  } else {
+    fillBound(input, L + "input-bg");
+    input.strokes = [bound(L + "input-border")].filter(Boolean);
+    input.appendChild(txt("3", 14, 400, L + "input-fg"));
+  }
+  input.strokeWeight = 1;
+  c.appendChild(input);
+  input.layoutSizingHorizontal = "FILL";
+  c.appendChild(txt("1 to 6 hours.", 14, 400, L + "text-muted"));
+  c.description = "SIS NumberField. TextField anatomy, tabular numerals. Code: packages/react/src/NumberField.tsx";
+  return c;
+}
+const numSet = makeSet("NumberField", ["Default", "Disabled"].map(numberComponent), "HORIZONTAL", 24);
+const numCard = card("family/NumberField", "NUMBER FIELD");
+numCard.appendChild(numSet);
+const numEx = card("family/NumberField examples", "NUMBER FIELD — INSTANCE");
+numEx.appendChild(inst("NumberField", "State=Default"));
+
+// ---------- DATA TABLE ----------
+const table = figma.createComponent();
+table.name = "DataTable";
+table.layoutMode = "VERTICAL";
+table.primaryAxisSizingMode = "AUTO";
+table.counterAxisSizingMode = "FIXED";
+table.resize(480, table.height);
+table.itemSpacing = 0;
+table.fills = [];
+radiusBind(table, "sys.radius.panel", 12);
+table.strokes = [bound(L + "table-border")].filter(Boolean);
+table.strokeWeight = 1;
+table.clipsContent = true;
+const head = aframe("header", "HORIZONTAL", 16, 0, null);
+head.resize(480, 44);
+head.paddingLeft = head.paddingRight = 16;
+head.counterAxisAlignItems = "CENTER";
+fillBound(head, L + "table-header-bg");
+const h1 = txt("Student", 14, 500, L + "table-header-text");
+head.appendChild(h1);
+h1.layoutSizingHorizontal = "FILL";
+const h2 = txt("Grade", 14, 500, L + "table-header-text");
+head.appendChild(h2);
+table.appendChild(head);
+head.layoutSizingHorizontal = "FILL";
+const rows = [["Omar Khaled", "96", false], ["Mariam Adel", "78", true], ["Youssef Nabil", "85", false]];
+for (const [name, grade, alt] of rows) {
+  const row = aframe("row/" + name, "HORIZONTAL", 16, 0, null);
+  row.resize(480, 44);
+  row.paddingLeft = row.paddingRight = 16;
+  row.counterAxisAlignItems = "CENTER";
+  fillBound(row, L + (alt ? "table-row-alternate-bg" : "table-row-bg"));
+  row.appendChild(bareCheckbox());
+  const nm = txt(name, 14, 400, L + "table-text");
+  row.appendChild(nm);
+  nm.layoutSizingHorizontal = "FILL";
+  row.appendChild(txt(grade, 14, 400, L + "table-text"));
+  table.appendChild(row);
+  row.layoutSizingHorizontal = "FILL";
+}
+table.description = "SIS DataTable. Header table-header-bg, rows table-row-bg with alternate-bg, controls and text per role. Code: packages/react/src/DataTable.tsx";
+const tableCard = card("family/DataTable", "DATA TABLE");
+tableCard.appendChild(table);
+const tableEx = card("family/DataTable examples", "DATA TABLE — INSTANCE");
+tableEx.appendChild(table.createInstance());
+
+figma.viewport.scrollAndZoomIntoView([root]);
+return { ok: true, sets: { skeleton: skelSet.id, date: dateSet.id, number: numSet.id, table: table.id } };

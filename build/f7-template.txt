@@ -1,0 +1,222 @@
+await loadFonts();
+await figma.loadAllPagesAsync();
+await figma.setCurrentPageAsync(figma.root.children.find((p) => p.name === "Core Components"));
+const page = figma.root.children.find((p) => p.name === "Core Components");
+const root = page.findOne((n) => n.name === "Core Components / Root");
+const L = "sys.color.light.";
+// idempotent: drop only this script's family cards
+for (const child of [...root.children]) {
+  if (/^family\/(Tabs|Breadcrumbs|Accordion|Pagination)/.test(child.name)) child.remove();
+}
+
+function card(name, titleText) {
+  const c = aframe(name, "VERTICAL", 16, 24, bound(L + "bg-surface"));
+  c.cornerRadius = 16;
+  c.strokes = [bound(L + "border-subtle") || paint("#E4E4E7")];
+  c.strokeWeight = 1;
+  c.appendChild(txt(titleText, 14, 600, L + "text-primary"));
+  root.appendChild(c);
+  return c;
+}
+function radiusBind(node, varName, fallback) {
+  const rv = V(varName);
+  if (rv) {
+    try {
+      node.setBoundVariable("topLeftRadius", rv);
+      node.setBoundVariable("topRightRadius", rv);
+      node.setBoundVariable("bottomLeftRadius", rv);
+      node.setBoundVariable("bottomRightRadius", rv);
+      return;
+    } catch (e) {}
+  }
+  if (fallback !== undefined) node.cornerRadius = fallback;
+}
+function makeSet(name, comps, dir, spacing) {
+  const set = figma.combineAsVariants(comps, root);
+  set.name = name;
+  set.layoutMode = dir;
+  set.itemSpacing = spacing;
+  set.paddingLeft = set.paddingRight = set.paddingTop = set.paddingBottom = 24;
+  set.primaryAxisSizingMode = "AUTO";
+  set.counterAxisSizingMode = "AUTO";
+  set.fills = [];
+  return set;
+}
+function inst(setName, variantName) {
+  const set = page.findOne((n) => n.name === setName && n.type === "COMPONENT_SET");
+  const kid = set.children.find((c) => c.name === variantName);
+  return kid.createInstance();
+}
+function chevron(dir) {
+  const v = figma.createVector();
+  v.name = "chevron";
+  v.vectorPaths = [{ windingRule: "NONE", data: "M 1 1 L 5 5 L 1 9" }];
+  v.strokes = [bound(L + "icon-default")].filter(Boolean);
+  v.strokeWeight = 1.5;
+  v.strokeCap = "ROUND";
+  v.strokeJoin = "ROUND";
+  v.fills = [];
+  v.resize(6, 10);
+  if (dir === "left") v.rotation = 180;
+  if (dir === "down") v.rotation = 90;
+  return v;
+}
+function pageBtn(label, kind) {
+  const b = aframe("pg/" + (label || kind), "HORIZONTAL", 0, 0, null);
+  b.resize(36, 36);
+  b.primaryAxisAlignItems = "CENTER";
+  b.counterAxisAlignItems = "CENTER";
+  radiusBind(b, "sys.radius.control", 8);
+  if (kind === "current") {
+    fillBound(b, L + "action-primary-bg");
+    b.appendChild(txt(String(label), 14, 500, L + "action-primary-fg"));
+  } else if (kind === "arrow") {
+    fillBound(b, L + "bg-surface");
+    b.strokes = [bound(L + "border-subtle")].filter(Boolean);
+    b.strokeWeight = 1;
+    b.appendChild(chevron(label));
+  } else {
+    fillBound(b, L + "bg-surface");
+    b.strokes = [bound(L + "border-subtle")].filter(Boolean);
+    b.strokeWeight = 1;
+    b.appendChild(txt(String(label), 14, 500, L + "text-primary"));
+  }
+  return b;
+}
+
+// ---------- TABS ----------
+function tabsComponent(selected) {
+  const c = figma.createComponent();
+  c.name = "Selected=" + selected;
+  c.layoutMode = "VERTICAL";
+  c.primaryAxisSizingMode = "AUTO";
+  c.counterAxisSizingMode = "FIXED";
+  c.resize(480, c.height);
+  c.itemSpacing = 12;
+  c.fills = [];
+  const list = aframe("list", "HORIZONTAL", 4, 0, null);
+  for (const tab of ["Overview", "Register"]) {
+    const active = tab === selected;
+    const t = aframe("tab/" + tab, "VERTICAL", 0, 0, null);
+    const pad = aframe("pad", "HORIZONTAL", 0, 0, null);
+    pad.paddingLeft = pad.paddingRight = 12;
+    pad.paddingTop = pad.paddingBottom = 8;
+    pad.appendChild(txt(tab, 14, 500, L + (active ? "text-brand" : "text-secondary")));
+    t.appendChild(pad);
+    const bar = figma.createRectangle();
+    bar.name = "indicator";
+    bar.resize(10, 2);
+    bar.fills = active ? [bound(L + "action-primary-bg")].filter(Boolean) : [];
+    t.appendChild(bar);
+    bar.layoutSizingHorizontal = "FILL";
+    list.appendChild(t);
+  }
+  c.appendChild(list);
+  const rule = figma.createRectangle();
+  rule.name = "rule";
+  rule.resize(480, 1);
+  fillBound(rule, L + "border-subtle");
+  c.appendChild(rule);
+  const panel = txt("Subtitles, schedule, and office hours.", 14, 400, L + "text-secondary");
+  panel.name = "panel";
+  c.appendChild(panel);
+  c.description = "SIS Tabs. Selected tab: text-brand + action-primary-bg underline. Code: packages/react/src/Tabs.tsx";
+  return c;
+}
+const tabsSet = makeSet("Tabs", ["Overview", "Register"].map(tabsComponent), "HORIZONTAL", 24);
+const tabsCard = card("family/Tabs", "TABS");
+tabsCard.appendChild(tabsSet);
+const tabsEx = card("family/Tabs examples", "TABS — INSTANCES");
+const tabsRow = aframe("instances", "VERTICAL", 16, 0, null);
+tabsRow.appendChild(inst("Tabs", "Selected=Overview"));
+tabsEx.appendChild(tabsRow);
+
+// ---------- BREADCRUMBS ----------
+const bc = figma.createComponent();
+bc.name = "Breadcrumbs";
+bc.layoutMode = "HORIZONTAL";
+bc.primaryAxisSizingMode = "AUTO";
+bc.counterAxisSizingMode = "AUTO";
+bc.counterAxisAlignItems = "CENTER";
+bc.itemSpacing = 4;
+bc.fills = [];
+bc.appendChild(txt("Home", 14, 400, L + "link-default"));
+bc.appendChild(txt("/", 14, 400, L + "text-muted"));
+bc.appendChild(txt("Courses", 14, 400, L + "link-default"));
+bc.appendChild(txt("/", 14, 400, L + "text-muted"));
+bc.appendChild(txt("Applied Mathematics", 14, 500, L + "text-primary"));
+bc.description = "SIS Breadcrumbs. Links link-default, current page 500 text-primary. Code: packages/react/src/Breadcrumbs.tsx";
+const bcCard = card("family/Breadcrumbs", "BREADCRUMBS");
+bcCard.appendChild(bc);
+const bcEx = card("family/Breadcrumbs examples", "BREADCRUMBS — INSTANCE");
+bcEx.appendChild(bc.createInstance());
+
+// ---------- ACCORDION ----------
+function accComponent(state) {
+  const c = figma.createComponent();
+  c.name = "State=" + state;
+  c.layoutMode = "VERTICAL";
+  c.primaryAxisSizingMode = "AUTO";
+  c.counterAxisSizingMode = "FIXED";
+  c.resize(480, c.height);
+  c.itemSpacing = 0;
+  radiusBind(c, "sys.radius.panel", 12);
+  fillBound(c, L + "bg-surface");
+  c.strokes = [bound(L + "border-subtle")].filter(Boolean);
+  c.strokeWeight = 1;
+  c.clipsContent = true;
+  const sum = aframe("summary", "HORIZONTAL", 8, 0, null);
+  sum.paddingLeft = sum.paddingRight = 16;
+  sum.paddingTop = sum.paddingBottom = 12;
+  sum.primaryAxisAlignItems = "SPACE_BETWEEN";
+  sum.counterAxisAlignItems = "CENTER";
+  sum.appendChild(txt("How is the GPA computed?", 14, 500, L + "text-primary"));
+  sum.appendChild(chevron(state === "Expanded" ? "down" : "left"));
+  c.appendChild(sum);
+  sum.layoutSizingHorizontal = "FILL";
+  if (state === "Expanded") {
+    const body = aframe("content", "VERTICAL", 6, 0, null);
+    body.paddingLeft = body.paddingRight = 16;
+    body.paddingBottom = 12;
+    body.appendChild(txt("Lecture 01 — Vectors", 14, 400, L + "link-default"));
+    body.appendChild(txt("Lecture 02 — Limits", 14, 400, L + "link-default"));
+    c.appendChild(body);
+  }
+  c.description = "SIS Accordion item. Surface + border-subtle + radius panel. Code: packages/react/src/Accordion.tsx";
+  return c;
+}
+const accSet = makeSet("Accordion", ["Collapsed", "Expanded"].map(accComponent), "VERTICAL", 12);
+const accCard = card("family/Accordion", "ACCORDION");
+accCard.appendChild(accSet);
+const accEx = card("family/Accordion examples", "ACCORDION — INSTANCES");
+const accRow = aframe("instances", "VERTICAL", 12, 0, null);
+accRow.appendChild(inst("Accordion", "State=Collapsed"));
+accRow.appendChild(inst("Accordion", "State=Expanded"));
+accEx.appendChild(accRow);
+
+// ---------- PAGINATION ----------
+const pag = figma.createComponent();
+pag.name = "Pagination";
+pag.layoutMode = "HORIZONTAL";
+pag.primaryAxisSizingMode = "AUTO";
+pag.counterAxisSizingMode = "AUTO";
+pag.counterAxisAlignItems = "CENTER";
+pag.itemSpacing = 4;
+pag.fills = [];
+pag.appendChild(pageBtn("left", "arrow"));
+pag.appendChild(pageBtn(1));
+pag.appendChild(pageBtn(2, "current"));
+pag.appendChild(pageBtn(3));
+const dots = txt("…", 14, 500, L + "text-muted");
+dots.name = "ellipsis";
+pag.appendChild(dots);
+pag.appendChild(pageBtn(30));
+pag.appendChild(pageBtn("right", "arrow"));
+pag.description = "SIS Pagination. 36px buttons, current page action-primary-bg. Code: packages/react/src/Pagination.tsx";
+const pagCard = card("family/Pagination", "PAGINATION");
+pagCard.appendChild(pag);
+const pagEx = card("family/Pagination examples", "PAGINATION — INSTANCE");
+pagEx.appendChild(pag.createInstance());
+
+figma.viewport.scrollAndZoomIntoView([root]);
+return { ok: true, sets: { tabs: tabsSet.id, accordion: accSet.id } };

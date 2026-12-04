@@ -1,0 +1,218 @@
+await loadFonts();
+await figma.setCurrentPageAsync(figma.root.children.find((p) => p.name === "Core Components"));
+const page = figma.root.children.find((p) => p.name === "Core Components");
+const root = page.findOne((n) => n.name === "Core Components / Root");
+const L = "sys.color.light.";
+// idempotent: drop only this script's family cards, then rebuild
+for (const child of [...root.children]) {
+  if (/^family\/(Badge|TextField|Alert|Checkbox)/.test(child.name)) child.remove();
+}
+
+function card(name, titleText) {
+  const c = aframe(name, "VERTICAL", 16, 24, bound(L + "bg-surface"));
+  c.cornerRadius = 16;
+  c.strokes = [bound(L + "border-subtle") || paint("#E4E4E7")];
+  c.strokeWeight = 1;
+  c.appendChild(txt(titleText, 14, 600, L + "text-primary"));
+  root.appendChild(c);
+  return c;
+}
+function radiusBind(node, varName, fallback) {
+  const rv = V(varName);
+  if (rv) {
+    try {
+      node.setBoundVariable("topLeftRadius", rv);
+      node.setBoundVariable("topRightRadius", rv);
+      node.setBoundVariable("bottomLeftRadius", rv);
+      node.setBoundVariable("bottomRightRadius", rv);
+      return;
+    } catch (e) {}
+  }
+  if (fallback !== undefined) node.cornerRadius = fallback;
+}
+function makeSet(name, comps, dir, spacing) {
+  const set = figma.combineAsVariants(comps, root);
+  set.name = name;
+  set.layoutMode = dir;
+  set.itemSpacing = spacing;
+  set.paddingLeft = set.paddingRight = set.paddingTop = set.paddingBottom = 24;
+  set.primaryAxisSizingMode = "AUTO";
+  set.counterAxisSizingMode = "AUTO";
+  set.fills = [];
+  return set;
+}
+function examplesCard(key, title) {
+  const exCard = card("family/" + key + " examples", title + " — INSTANCES");
+  const row = aframe("instances", "HORIZONTAL", 16, 0, null);
+  const first = figma.root.children.find((p) => p.name === "Core Components")
+    .findOne((n) => n.name === key && n.type === "COMPONENT_SET");
+  const set = first;
+  for (const v of set.children) row.appendChild(v.createInstance());
+  exCard.appendChild(row);
+  return exCard;
+}
+
+// ---------- BADGE ----------
+function badgeComponent(tone) {
+  const c = figma.createComponent();
+  c.name = "Tone=" + tone;
+  c.layoutMode = "HORIZONTAL";
+  c.primaryAxisSizingMode = "AUTO";
+  c.counterAxisSizingMode = "FIXED";
+  c.resize(60, 28);
+  c.counterAxisAlignItems = "CENTER";
+  c.itemSpacing = 4;
+  c.paddingLeft = c.paddingRight = 8;
+  radiusBind(c, "sys.radius.pill", 999);
+  const spec = tone === "neutral"
+    ? { bg: "bg-subtle", fg: "text-secondary", border: "border-subtle" }
+    : { bg: tone + "-bg", fg: tone + "-text", border: tone + "-border" };
+  fillBound(c, L + spec.bg);
+  c.strokes = [bound(L + spec.border) || bound(L + spec.bg)].filter(Boolean);
+  c.strokeWeight = 1;
+  const label = txt(tone.charAt(0).toUpperCase() + tone.slice(1), 14, 500, L + spec.fg);
+  label.name = "label";
+  c.appendChild(label);
+  c.description = "SIS Badge (" + tone + "). Binds sys.color.light.* variables. Code: packages/react/src/Badge.tsx";
+  return c;
+}
+const badgeSet = makeSet("Badge", ["neutral", "success", "warning", "danger", "info"].map(badgeComponent), "HORIZONTAL", 16);
+const badgeCard = card("family/Badge", "BADGE");
+badgeCard.appendChild(badgeSet);
+examplesCard("Badge", "BADGE");
+
+// ---------- TEXT FIELD ----------
+function fieldComponent(state) {
+  const c = figma.createComponent();
+  c.name = "State=" + state;
+  c.layoutMode = "VERTICAL";
+  c.primaryAxisSizingMode = "AUTO";
+  c.counterAxisSizingMode = "FIXED";
+  c.resize(280, c.height);
+  c.itemSpacing = 6;
+  c.fills = [];
+  const label = txt("Email", 14, 500, L + (state === "Disabled" ? "text-disabled" : "text-primary"));
+  label.name = "label";
+  c.appendChild(label);
+  const input = figma.createFrame();
+  input.name = "input";
+  input.layoutMode = "HORIZONTAL";
+  input.primaryAxisSizingMode = "FIXED";
+  input.counterAxisSizingMode = "FIXED";
+  input.resize(280, 48);
+  input.counterAxisAlignItems = "CENTER";
+  input.paddingLeft = input.paddingRight = 12;
+  radiusBind(input, "sys.radius.control", 8);
+  const value = txt(state === "Invalid" ? "not-an-email" : "you@example.com", 14, 400,
+    L + (state === "Disabled" ? "input-disabled-fg" : "input-fg"));
+  input.appendChild(value);
+  if (state === "Disabled") {
+    fillBound(input, L + "input-disabled-bg");
+    input.strokes = [bound(L + "border-subtle")].filter(Boolean);
+    input.strokeWeight = 1;
+  } else if (state === "Invalid") {
+    fillBound(input, L + "input-invalid-bg");
+    input.strokes = [bound(L + "input-invalid-border")].filter(Boolean);
+    input.strokeWeight = 1;
+  } else if (state === "Focus") {
+    fillBound(input, L + "input-bg");
+    input.strokes = [bound(L + "input-focus-border")].filter(Boolean);
+    input.strokeWeight = 2;
+  } else {
+    fillBound(input, L + "input-bg");
+    input.strokes = [bound(L + "input-border")].filter(Boolean);
+    input.strokeWeight = 1;
+  }
+  c.appendChild(input);
+  const helper = state === "Invalid"
+    ? txt("Enter a valid email address.", 14, 400, L + "danger-text")
+    : txt("We never share your email.", 14, 400, L + "text-muted");
+  helper.name = "hint";
+  c.appendChild(helper);
+  c.description = "SIS TextField (" + state + "). Binds sys.color.light.input-* variables. Code: packages/react/src/TextField.tsx";
+  return c;
+}
+const fieldSet = makeSet("TextField", ["Default", "Focus", "Invalid", "Disabled"].map(fieldComponent), "HORIZONTAL", 24);
+const fieldCard = card("family/TextField", "TEXT FIELD");
+fieldCard.appendChild(fieldSet);
+examplesCard("TextField", "TEXT FIELD");
+
+// ---------- ALERT ----------
+function alertComponent(tone) {
+  const c = figma.createComponent();
+  c.name = "Tone=" + tone;
+  c.layoutMode = "HORIZONTAL";
+  c.primaryAxisSizingMode = "AUTO";
+  c.counterAxisSizingMode = "AUTO";
+  c.itemSpacing = 8;
+  c.paddingLeft = c.paddingRight = 16;
+  c.paddingTop = c.paddingBottom = 12;
+  radiusBind(c, "sys.radius.panel", 12);
+  fillBound(c, L + tone + "-bg");
+  c.strokes = [bound(L + tone + "-border")].filter(Boolean);
+  c.strokeWeight = 1;
+  const body = aframe("body", "VERTICAL", 4, 0, null);
+  body.appendChild(txt("Payment " + tone, 14, 600, L + tone + "-text"));
+  body.appendChild(txt("This alert uses the " + tone + " role tokens for background, text, and border.", 14, 400, L + tone + "-text"));
+  c.appendChild(body);
+  body.layoutSizingHorizontal = "FIXED";
+  body.resize(388, body.height);
+  const dismiss = txt("\u00D7", 18, 400, L + tone + "-text");
+  dismiss.name = "dismiss";
+  c.appendChild(dismiss);
+  c.description = "SIS Alert (" + tone + "). Binds sys.color.light.{tone}-* variables. Code: packages/react/src/Alert.tsx";
+  return c;
+}
+const alertSet = makeSet("Alert", ["success", "warning", "danger", "info"].map(alertComponent), "VERTICAL", 16);
+const alertCard = card("family/Alert", "ALERT");
+alertCard.appendChild(alertSet);
+examplesCard("Alert", "ALERT");
+
+// ---------- CHECKBOX ----------
+function checkComponent(state) {
+  const c = figma.createComponent();
+  c.name = "State=" + state;
+  c.layoutMode = "HORIZONTAL";
+  c.primaryAxisSizingMode = "AUTO";
+  c.counterAxisSizingMode = "AUTO";
+  c.counterAxisAlignItems = "CENTER";
+  c.itemSpacing = 8;
+  c.fills = [];
+  const box = figma.createFrame();
+  box.name = "control";
+  box.resize(20, 20);
+  box.cornerRadius = 6;
+  if (state === "Checked") {
+    fillBound(box, L + "control-checked-bg");
+    box.strokes = [bound(L + "control-checked-border")].filter(Boolean);
+    box.strokeWeight = 1.5;
+    const mark = figma.createVector();
+    mark.name = "mark";
+    mark.vectorPaths = [{ windingRule: "NONE", data: "M 3 7 L 7 11 L 13 3" }];
+    mark.strokes = [bound(L + "control-checked-mark")].filter(Boolean);
+    mark.strokeWeight = 2;
+    mark.strokeCap = "ROUND";
+    mark.strokeJoin = "ROUND";
+    mark.fills = [];
+    mark.resize(16, 14);
+    box.appendChild(mark);
+    mark.x = 2; mark.y = 3;
+  } else {
+    fillBound(box, L + "control-unchecked-bg");
+    box.strokes = [bound(L + "control-unchecked-border")].filter(Boolean);
+    box.strokeWeight = 1.5;
+  }
+  c.appendChild(box);
+  const label = txt("Remember me", 14, 400, L + "text-primary");
+  label.name = "label";
+  c.appendChild(label);
+  c.description = "SIS Checkbox (" + state + "). Binds sys.color.light.control-* variables. Code: packages/react/src/Checkbox.tsx";
+  return c;
+}
+const checkSet = makeSet("Checkbox", ["Unchecked", "Checked"].map(checkComponent), "HORIZONTAL", 24);
+const checkCard = card("family/Checkbox", "CHECKBOX");
+checkCard.appendChild(checkSet);
+examplesCard("Checkbox", "CHECKBOX");
+
+figma.viewport.scrollAndZoomIntoView([root]);
+return { ok: true, sets: { badge: badgeSet.id, field: fieldSet.id, alert: alertSet.id, check: checkSet.id } };
